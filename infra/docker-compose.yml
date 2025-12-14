@@ -1,0 +1,83 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: threadaura
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - threadaura-net
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    networks:
+      - threadaura-net
+
+  backend:
+    build:
+      context: ../packages/backend
+      dockerfile: Dockerfile
+    ports:
+      - "4000:4000"
+    environment:
+      DATABASE_URL: postgres://user:password@postgres:5432/threadaura
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      PORT: 4000
+    depends_on:
+      - postgres
+      - redis
+    volumes:
+      - ../packages/backend:/app
+      - /app/node_modules
+    command: npm run dev
+    networks:
+      - threadaura-net
+
+  worker:
+    build:
+      context: ../packages/backend
+      dockerfile: Dockerfile
+    environment:
+      DATABASE_URL: postgres://user:password@postgres:5432/threadaura
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+    depends_on:
+      - postgres
+      - redis
+    volumes:
+      - ../packages/backend:/app
+      - /app/node_modules
+    command: npm run worker
+    networks:
+      - threadaura-net
+
+  frontend:
+    build:
+      context: ../packages/frontend
+      dockerfile: Dockerfile
+    ports:
+      - "3000:3000"
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:4000/api
+    volumes:
+      - ../packages/frontend:/app
+      - /app/node_modules
+    command: npm run dev
+    networks:
+      - threadaura-net
+
+networks:
+  threadaura-net:
+    driver: bridge
+
+volumes:
+  postgres_data:
